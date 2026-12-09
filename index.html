@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>音声筆談アプリ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #f4f6f8;
+        --surface: #ffffff;
+        --surface-2: #e9edf1;
+        --ink: #14202b;
+        --ink-soft: #4c5b68;
+        --line: #cfd8df;
+        --accent: #0b5cad;
+        --accent-ink: #ffffff;
+        --live: #d92b1f;
+        --live-soft: #fdeceb;
+        --ok: #0e7a4f;
+        --display-size: 2.6rem;
+        --radius: 14px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d141a;
+          --surface: #16212b;
+          --surface-2: #1f2d3a;
+          --ink: #f2f6f9;
+          --ink-soft: #a9bac7;
+          --line: #33465a;
+          --accent: #4da3ff;
+          --accent-ink: #08131d;
+          --live: #ff6a5e;
+          --live-soft: #3a1d1a;
+          --ok: #3ecf8e;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        padding: 14px 14px max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        -webkit-text-size-adjust: 100%;
+      }
+      .wrap { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+      /* ---------- Big display ---------- */
+      .display {
+        background: var(--surface);
+        border: 2px solid var(--line);
+        border-radius: var(--radius);
+        min-height: 11rem;
+        padding: 20px 22px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 8px;
+      }
+      .display .who {
+        font-size: 0.85rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--ink-soft);
+      }
+      .display .who.live { color: var(--live); }
+      .display-text {
+        font-size: var(--display-size);
+        font-weight: 900;
+        line-height: 1.35;
+        word-break: break-all;
+        overflow-wrap: anywhere;
+      }
+      .display-text.placeholder { color: var(--ink-soft); font-weight: 500; font-size: calc(var(--display-size) * 0.62); }
+      .display-text .interim { color: var(--ink-soft); }
+      .caret {
+        display: inline-block; width: 0.09em; height: 0.95em;
+        background: var(--live); vertical-align: -0.08em; margin-left: 0.06em;
+        animation: blink 1s steps(1) infinite;
+      }
+      @keyframes blink { 50% { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+
+      /* ---------- Mic controls ---------- */
+      .mic-row { display: flex; align-items: center; gap: 16px; }
+      .mic-btn {
+        flex: 0 0 auto;
+        width: 96px; height: 96px;
+        border-radius: 50%;
+        border: none;
+        background: var(--accent);
+        color: var(--accent-ink);
+        cursor: pointer;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+        font-family: inherit;
+        box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+        -webkit-tap-highlight-color: transparent;
+      }
+      .mic-btn svg { width: 38px; height: 38px; }
+      .mic-btn .mic-label { font-size: 0.8rem; font-weight: 700; }
+      .mic-btn.listening { background: var(--live); color: #fff; animation: pulse 1.6s ease-in-out infinite; }
+      @keyframes pulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(217,43,31,0.35); }
+        50% { box-shadow: 0 0 0 16px rgba(217,43,31,0); }
+      }
+      @media (prefers-reduced-motion: reduce) { .mic-btn.listening { animation: none; } }
+      .mic-btn:disabled { background: var(--surface-2); color: var(--ink-soft); box-shadow: none; cursor: not-allowed; }
+      .mic-side { flex: 1 1 auto; min-width: 0; }
+      .status { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+      .status .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--ink-soft); flex: 0 0 auto; }
+      .status.on .dot { background: var(--live); }
+      .status-note { color: var(--ink-soft); font-size: 0.92rem; margin-top: 4px; line-height: 1.55; }
+      .notice {
+        display: none;
+        background: var(--live-soft);
+        border: 1px solid var(--live);
+        color: var(--ink);
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 0.92rem;
+        line-height: 1.55;
+        margin-top: 8px;
+      }
+      .notice.show { display: block; }
+
+      /* ---------- Mic help ---------- */
+      .help {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 2px 16px;
+      }
+      .help summary {
+        font-weight: 700;
+        font-size: 1rem;
+        padding: 12px 0;
+        cursor: pointer;
+      }
+      .help-body { padding: 0 0 14px; font-size: 0.95rem; line-height: 1.7; }
+      .help-body p { margin: 4px 0; }
+      .help-body h4 { margin: 14px 0 2px; font-size: 0.98rem; }
+      .check-result { margin-top: 8px; font-weight: 700; }
+
+      /* ---------- Toolbar ---------- */
+      .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .toolbar .group { display: flex; gap: 6px; align-items: center; }
+      .toolbar .glabel { font-size: 0.85rem; font-weight: 700; color: var(--ink-soft); margin-right: 2px; }
+      .tbtn {
+        min-height: 44px; min-width: 44px;
+        padding: 8px 14px;
+        border-radius: 10px;
+        border: 1.5px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        font-family: inherit; font-size: 0.95rem; font-weight: 700;
+        cursor: pointer;
+      }
+      .tbtn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      .tbtn.danger { color: var(--live); }
+      .spacer { flex: 1 1 auto; }
+
+      /* ---------- Quick phrases ---------- */
+      .section-title { font-size: 0.95rem; font-weight: 700; color: var(--ink-soft); margin: 2px 0 -4px; }
+      .phrases { display: flex; flex-wrap: wrap; gap: 8px; }
+      .phrase {
+        min-height: 48px;
+        padding: 10px 16px;
+        border-radius: 999px;
+        border: 1.5px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        font-family: inherit; font-size: 1.05rem; font-weight: 700;
+        cursor: pointer;
+      }
+      .phrase:active { background: var(--surface-2); }
+
+      /* ---------- Type input ---------- */
+      .type-row { display: flex; gap: 8px; }
+      .type-row input {
+        flex: 1 1 auto; min-width: 0;
+        min-height: 52px;
+        padding: 10px 14px;
+        font-size: 1.15rem;
+        font-family: inherit;
+        border: 2px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+        color: var(--ink);
+      }
+      .type-row input:focus { outline: 3px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+      .send-btn {
+        flex: 0 0 auto;
+        min-height: 52px; min-width: 84px;
+        padding: 10px 18px;
+        border: none; border-radius: 12px;
+        background: var(--accent); color: var(--accent-ink);
+        font-family: inherit; font-size: 1.1rem; font-weight: 900;
+        cursor: pointer;
+      }
+
+      /* ---------- Log ---------- */
+      .log { display: flex; flex-direction: column; gap: 8px; }
+      .log-empty { color: var(--ink-soft); font-size: 0.95rem; padding: 6px 2px; }
+      .entry {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 14px;
+        display: flex; gap: 12px; align-items: baseline;
+        cursor: pointer;
+        text-align: left;
+        width: 100%;
+        font-family: inherit;
+        color: var(--ink);
+      }
+      .entry .tag {
+        flex: 0 0 auto;
+        font-size: 0.75rem; font-weight: 700;
+        padding: 3px 8px; border-radius: 999px;
+        background: var(--surface-2); color: var(--ink-soft);
+      }
+      .entry .tag.voice { background: var(--accent); color: var(--accent-ink); }
+      .entry .txt { flex: 1 1 auto; font-size: 1.2rem; font-weight: 700; line-height: 1.45; word-break: break-all; overflow-wrap: anywhere; }
+      .entry .time { flex: 0 0 auto; font-size: 0.8rem; color: var(--ink-soft); }
+      .hint { font-size: 0.85rem; color: var(--ink-soft); line-height: 1.6; }
+
+      @media (max-width: 560px) {
+        :root { --display-size: 2.1rem; }
+        .display { min-height: 9rem; padding: 16px; }
+        .mic-btn { width: 84px; height: 84px; }
+        .mic-btn svg { width: 32px; height: 32px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+
+      <!-- Big display: the partner reads this -->
+      <section class="display" aria-live="polite" aria-label="相手に大きく表示する画面">
+        <div class="who" id="displayWho">表示画面</div>
+        <div class="display-text placeholder" id="displayText">マイクボタンを押して話しかけてください。話した言葉が、ここに大きく表示されます。</div>
+      </section>
+
+      <!-- Mic -->
+      <section>
+        <div class="mic-row">
+          <button class="mic-btn" id="micBtn" type="button" aria-pressed="false" aria-label="音声入力を開始">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor" stroke="none"></rect>
+              <path d="M5 10a7 7 0 0 0 14 0"></path>
+              <path d="M12 19v3"></path>
+            </svg>
+            <span class="mic-label" id="micLabel">話す</span>
+          </button>
+          <div class="mic-side">
+            <div class="status" id="status"><span class="dot"></span><span id="statusText">音声入力は停止中です</span></div>
+            <p class="status-note">ボタンを押すと聞き取りが始まり、話し終わるたびに文章が確定して下の履歴に残ります。もう一度押すと止まります。</p>
+            <div class="notice" id="notice" role="alert"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Mic troubleshooting -->
+      <details class="help" id="micHelp">
+        <summary>マイクが許可されないときの対処法</summary>
+        <div class="help-body">
+          <p>他の端末でマイクが使えない場合、多くは「開き方」と「ブラウザの許可設定」が原因です。次の順に確認してください。</p>
+          <h4>1. ブラウザで直接開く</h4>
+          <p>LINEやメールアプリの中で開いたページ（アプリ内ブラウザ）では、マイクが使えないことがよくあります。リンクを長押しして「ブラウザで開く」を選ぶか、アドレスをコピーして Chrome（Android）や Safari（iPhone）で開き直してください。</p>
+          <h4>2. マイクの許可を確認する</h4>
+          <p><strong>Chrome（Android・パソコン）:</strong> アドレスバーの左端のアイコン（鍵マークなど）をタップ →「サイトの設定」→「マイク」を「許可」にします。そのあとページを再読み込みして、もう一度「話す」を押してください。</p>
+          <p><strong>Safari（iPhone・iPad）:</strong> アドレスバーの「ああ」アイコン →「Webサイトの設定」→「マイク」を「許可」にします。または iPhone の「設定」→「Safari」→「マイク」で「許可」または「確認」を選びます。</p>
+          <h4>3. それでも使えないとき</h4>
+          <p>ページのアドレスが https で始まっているか確認してください（マイクは https のページでしか使えません）。ほかのアプリがマイクを使っていると使えないこともあります。</p>
+          <p><button class="tbtn" type="button" id="micCheckBtn">この端末のマイク状態をチェック</button></p>
+          <p class="check-result" id="micCheckResult" aria-live="polite"></p>
+          <p>音声入力が使えない端末では、下の文字入力と「よく使う言葉」ボタンで筆談できます。</p>
+        </div>
+      </details>
+
+      <!-- Toolbar -->
+      <div class="toolbar">
+        <div class="group" role="group" aria-label="文字の大きさ">
+          <span class="glabel">文字</span>
+          <button class="tbtn" type="button" data-size="2rem">小</button>
+          <button class="tbtn" type="button" data-size="2.6rem" aria-pressed="true">標準</button>
+          <button class="tbtn" type="button" data-size="3.4rem">大</button>
+          <button class="tbtn" type="button" data-size="4.4rem">特大</button>
+        </div>
+        <div class="spacer"></div>
+        <button class="tbtn danger" type="button" id="clearBtn">履歴を消す</button>
+      </div>
+
+      <!-- Quick phrases -->
+      <p class="section-title">よく使う言葉（タップで大きく表示）</p>
+      <div class="phrases" id="phrases"></div>
+
+      <!-- Typing (for replies / when voice is unavailable) -->
+      <p class="section-title">文字で入力（相手の返事や、声が出せないときに）</p>
+      <form class="type-row" id="typeForm">
+        <input type="text" id="typeInput" placeholder="ここに文字を入力" autocomplete="off" enterkeyhint="send" />
+        <button class="send-btn" type="submit">表示</button>
+      </form>
+
+      <!-- Log -->
+      <p class="section-title">会話の履歴（タップで再表示）</p>
+      <div class="log" id="log">
+        <div class="log-empty" id="logEmpty">まだ会話はありません。</div>
+      </div>
+
+      <p class="hint">音声入力はブラウザの音声認識を使います。対応していないブラウザや、マイクの許可が得られない場合は、文字入力と「よく使う言葉」ボタンで筆談できます。</p>
+    </main>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var displayWho = document.getElementById("displayWho");
+        var displayText = document.getElementById("displayText");
+        var micBtn = document.getElementById("micBtn");
+        var micLabel = document.getElementById("micLabel");
+        var statusEl = document.getElementById("status");
+        var statusText = document.getElementById("statusText");
+        var notice = document.getElementById("notice");
+        var logEl = document.getElementById("log");
+        var logEmpty = document.getElementById("logEmpty");
+        var typeForm = document.getElementById("typeForm");
+        var typeInput = document.getElementById("typeInput");
+        var clearBtn = document.getElementById("clearBtn");
+        var micHelp = document.getElementById("micHelp");
+
+        var PLACEHOLDER = "マイクボタンを押して話しかけてください。話した言葉が、ここに大きく表示されます。";
+        var lastCommitted = "";   // last fixed sentence shown on the big display
+        var interimText = "";     // live, not-yet-final speech
+
+        function nowTime() {
+          var d = new Date();
+          var h = ("0" + d.getHours()).slice(-2);
+          var m = ("0" + d.getMinutes()).slice(-2);
+          return h + ":" + m;
+        }
+
+        function renderDisplay() {
+          displayText.classList.remove("placeholder");
+          if (interimText) {
+            displayWho.textContent = "聞き取り中…";
+            displayWho.classList.add("live");
+            displayText.innerHTML = "";
+            if (lastCommitted) {
+              var done = document.createElement("span");
+              done.textContent = lastCommitted + "　";
+              displayText.appendChild(done);
+            }
+            var live = document.createElement("span");
+            live.className = "interim";
+            live.textContent = interimText;
+            displayText.appendChild(live);
+            var caret = document.createElement("span");
+            caret.className = "caret";
+            displayText.appendChild(caret);
+          } else if (lastCommitted) {
+            displayWho.textContent = "いまの言葉";
+            displayWho.classList.remove("live");
+            displayText.textContent = lastCommitted;
+          } else {
+            displayWho.textContent = "表示画面";
+            displayWho.classList.remove("live");
+            displayText.classList.add("placeholder");
+            displayText.textContent = PLACEHOLDER;
+          }
+        }
+
+        function addEntry(text, kind) {
+          if (logEmpty) { logEmpty.remove(); logEmpty = null; }
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "entry";
+          var tag = document.createElement("span");
+          tag.className = "tag" + (kind === "voice" ? " voice" : "");
+          tag.textContent = kind === "voice" ? "音声" : kind === "phrase" ? "定型" : "文字";
+          var txt = document.createElement("span");
+          txt.className = "txt";
+          txt.textContent = text;
+          var time = document.createElement("span");
+          time.className = "time";
+          time.textContent = nowTime();
+          btn.appendChild(tag);
+          btn.appendChild(txt);
+          btn.appendChild(time);
+          btn.addEventListener("click", function () {
+            lastCommitted = text;
+            interimText = "";
+            renderDisplay();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
+          logEl.insertBefore(btn, logEl.firstChild);
+        }
+
+        function commit(text, kind) {
+          text = (text || "").trim();
+          if (!text) return;
+          lastCommitted = text;
+          interimText = "";
+          renderDisplay();
+          addEntry(text, kind);
+        }
+
+        /* ---------- Quick phrases ---------- */
+        var PHRASES = [
+          "こんにちは",
+          "ありがとうございます",
+          "はい",
+          "いいえ",
+          "わかりました",
+          "もう一度お願いします",
+          "ゆっくりお願いします",
+          "少々お待ちください",
+          "すみません",
+          "助かります",
+          "大丈夫ですか？",
+          "お大事にしてください"
+        ];
+        var phrasesEl = document.getElementById("phrases");
+        PHRASES.forEach(function (p) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "phrase";
+          b.textContent = p;
+          b.addEventListener("click", function () { commit(p, "phrase"); });
+          phrasesEl.appendChild(b);
+        });
+
+        /* ---------- Typing ---------- */
+        typeForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var v = typeInput.value;
+          if (v.trim()) {
+            commit(v, "type");
+            typeInput.value = "";
+          }
+          typeInput.focus();
+        });
+
+        /* ---------- Font size ---------- */
+        var sizeBtns = document.querySelectorAll("[data-size]");
+        sizeBtns.forEach(function (b) {
+          b.addEventListener("click", function () {
+            document.documentElement.style.setProperty("--display-size", b.getAttribute("data-size"));
+            sizeBtns.forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+          });
+        });
+
+        /* ---------- Clear ---------- */
+        clearBtn.addEventListener("click", function () {
+          logEl.innerHTML = "";
+          var empty = document.createElement("div");
+          empty.className = "log-empty";
+          empty.textContent = "まだ会話はありません。";
+          logEl.appendChild(empty);
+          logEmpty = empty;
+          lastCommitted = "";
+          interimText = "";
+          renderDisplay();
+        });
+
+        /* ---------- Speech recognition ---------- */
+        var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        var rec = null;
+        var wantListening = false;   // user intent
+        var isListening = false;
+        var restartTimer = null;
+        var wakeLock = null;
+
+        function showNotice(msg) {
+          notice.textContent = msg;
+          notice.classList.add("show");
+        }
+        function hideNotice() {
+          notice.classList.remove("show");
+          notice.textContent = "";
+        }
+
+        function setStatus(on, text) {
+          statusEl.classList.toggle("on", on);
+          statusText.textContent = text;
+          micBtn.classList.toggle("listening", on);
+          micBtn.setAttribute("aria-pressed", on ? "true" : "false");
+          micBtn.setAttribute("aria-label", on ? "音声入力を止める" : "音声入力を開始");
+          micLabel.textContent = on ? "止める" : "話す";
+        }
+
+        function requestWakeLock() {
+          if ("wakeLock" in navigator) {
+            navigator.wakeLock.request("screen").then(function (wl) { wakeLock = wl; }).catch(function () {});
+          }
+        }
+        function releaseWakeLock() {
+          if (wakeLock) { wakeLock.release().catch(function () {}); wakeLock = null; }
+        }
+
+        function buildRecognition() {
+          var r = new SR();
+          r.lang = "ja-JP";
+          r.continuous = true;
+          r.interimResults = true;
+          r.maxAlternatives = 1;
+
+          r.onresult = function (event) {
+            var interim = "";
+            for (var i = event.resultIndex; i < event.results.length; i++) {
+              var res = event.results[i];
+              var t = res[0].transcript;
+              if (res.isFinal) {
+                commit(t, "voice");
+              } else {
+                interim += t;
+              }
+            }
+            interimText = interim;
+            if (interim) renderDisplay();
+          };
+
+          r.onerror = function (event) {
+            if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+              wantListening = false;
+              isListening = false;
+              setStatus(false, "マイクが許可されていません");
+              showNotice("マイクの使用が許可されませんでした。下の「マイクが許可されないときの対処法」に沿って、ブラウザの設定でマイクを許可してから、もう一度「話す」ボタンを押してください。許可できない場合は、文字入力でも筆談できます。");
+              if (micHelp) micHelp.open = true;
+            } else if (event.error === "audio-capture") {
+              wantListening = false;
+              isListening = false;
+              setStatus(false, "マイクが見つかりません");
+              showNotice("マイクが検出できませんでした。マイクが接続されているか確認してください。文字入力でも筆談できます。");
+            }
+            // 'no-speech' / 'aborted' / 'network' は onend 側の自動再開に任せる
+          };
+
+          r.onend = function () {
+            isListening = false;
+            interimText = "";
+            if (!lastCommitted) renderDisplay();
+            if (wantListening) {
+              // ブラウザが自動で止めた場合は少し待って再開する
+              clearTimeout(restartTimer);
+              restartTimer = setTimeout(function () {
+                if (wantListening) startRecognition();
+              }, 350);
+            } else {
+              setStatus(false, "音声入力は停止中です");
+              releaseWakeLock();
+            }
+          };
+
+          return r;
+        }
+
+        function startRecognition() {
+          try {
+            rec = buildRecognition();
+            rec.start();
+            isListening = true;
+            setStatus(true, "聞き取り中です ― 話しかけてください");
+            hideNotice();
+          } catch (e) {
+            // 既に開始済みなどの場合は無視
+          }
+        }
+
+        function stopRecognition() {
+          wantListening = false;
+          clearTimeout(restartTimer);
+          if (rec) {
+            try { rec.stop(); } catch (e) {}
+          }
+          isListening = false;
+          interimText = "";
+          setStatus(false, "音声入力は停止中です");
+          renderDisplay();
+          releaseWakeLock();
+        }
+
+        // 先にマイクの許可そのものを取得してから音声認識を始める。
+        // 端末によっては、音声認識まかせだと許可ダイアログが出ずに失敗するため。
+        function ensureMicThenStart() {
+          if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            setStatus(true, "マイクの許可を確認しています…");
+            navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+              var tracks = stream.getTracks();
+              for (var i = 0; i < tracks.length; i++) tracks[i].stop();
+              if (wantListening) startRecognition();
+            }).catch(function (err) {
+              wantListening = false;
+              isListening = false;
+              setStatus(false, "マイクが許可されていません");
+              showNotice("マイクの使用が許可されませんでした。下の「マイクが許可されないときの対処法」に沿って、ブラウザの設定でマイクを許可してから、もう一度「話す」ボタンを押してください。文字入力でも筆談できます。");
+              if (micHelp) micHelp.open = true;
+            });
+          } else {
+            startRecognition();
+          }
+        }
+
+        if (!SR) {
+          micBtn.disabled = true;
+          setStatus(false, "このブラウザは音声入力に対応していません");
+          showNotice("お使いのブラウザでは音声認識が使えません。Chrome などの対応ブラウザで開くと音声入力が使えます。この画面でも、文字入力と「よく使う言葉」ボタンで筆談できます。");
+        } else {
+          micBtn.addEventListener("click", function () {
+            if (wantListening) {
+              stopRecognition();
+            } else {
+              wantListening = true;
+              requestWakeLock();
+              ensureMicThenStart();
+            }
+          });
+        }
+
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible" && wantListening) requestWakeLock();
+        });
+
+        /* ---------- Mic self-check ---------- */
+        var micCheckBtn = document.getElementById("micCheckBtn");
+        var micCheckResult = document.getElementById("micCheckResult");
+        if (micCheckBtn && micCheckResult) {
+          micCheckBtn.addEventListener("click", function () {
+            var parts = [];
+            parts.push(window.isSecureContext
+              ? "接続：安全な接続（https）です"
+              : "接続：httpsではないためマイクは使えません");
+            parts.push(SR
+              ? "音声認識：このブラウザは対応しています"
+              : "音声認識：このブラウザは対応していません（Chrome推奨）");
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+              parts.push("マイク：このブラウザでは使えません（アプリ内ブラウザの可能性があります）");
+              micCheckResult.textContent = parts.join("／");
+              return;
+            }
+            if (navigator.permissions && navigator.permissions.query) {
+              navigator.permissions.query({ name: "microphone" }).then(function (st) {
+                var label = st.state === "granted"
+                  ? "許可されています"
+                  : st.state === "denied"
+                    ? "ブロックされています（上の手順2で許可に変えてください）"
+                    : "まだ許可されていません（「話す」を押すと確認画面が出ます）";
+                parts.push("マイクの許可：" + label);
+                micCheckResult.textContent = parts.join("／");
+              }).catch(function () {
+                micCheckResult.textContent = parts.join("／");
+              });
+            } else {
+              micCheckResult.textContent = parts.join("／");
+            }
+          });
+        }
+
+        renderDisplay();
+      })();
+    </script>
+  </body>
+</html>
